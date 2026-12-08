@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+
+
+# AutoCertify
+.env
+*.nupkg
+scratch/day1/out/
+scratch/day1/packages/
+uipath/**/.local/
+uipath/**/.screenshots/
+plan.md
