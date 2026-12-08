@@ -11,11 +11,14 @@ requires-python = ">=3.11"
 license = "MIT"
 dependencies = [
     "gradio",
+    "pandas",
+    "openpyxl",
+    "python-docx",
     "python-dotenv",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+dev = ["pytest", "ruff", "pre-commit"]
 
 [project.scripts]
 autocertify = "autocertify.cli:main"

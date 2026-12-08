@@ -19,5 +19,3 @@ with gr.Blocks(title="AutoCertify: hello") as demo:
 
 if __name__ == "__main__":
     demo.launch()
-
-

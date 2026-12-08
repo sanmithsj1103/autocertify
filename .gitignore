@@ -232,3 +232,4 @@ scratch/day1/packages/
 uipath/**/.local/
 uipath/**/.screenshots/
 plan.md
+scratch/day2/*.docx
