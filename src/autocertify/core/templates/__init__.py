@@ -4,8 +4,9 @@ from pathlib import Path
 
 from .base import Template, find_placeholders, replace_placeholders
 from .docx_template import DocxTemplate
+from .pptx_template import PptxTemplate
 
-SUPPORTED = {".docx": DocxTemplate}
+SUPPORTED = {".docx": DocxTemplate, ".pptx": PptxTemplate}
 
 
 def load_template(path):

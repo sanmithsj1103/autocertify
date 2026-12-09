@@ -136,6 +136,14 @@ def check_filename_characters(df):
     ]
 
 
+def check_digits_in_names(df):
+    return [
+        Issue(WARNING, _sheet_row(i), "digits_in_name", f"'{name}' contains digits; is it a typo?")
+        for i, name in df["name"].items()
+        if any(ch.isdigit() for ch in name)
+    ]
+
+
 def check_emails(df):
     if "email" not in df.columns:
         return []
@@ -164,6 +172,7 @@ RULES = [
     check_long_names,
     check_filename_characters,
     check_emails,
+    check_digits_in_names
 ]
 
 

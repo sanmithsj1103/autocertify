@@ -233,3 +233,5 @@ uipath/**/.local/
 uipath/**/.screenshots/
 plan.md
 scratch/day2/*.docx
+jobs/
+scratch/day3/converter_test/

@@ -1,16 +1,79 @@
 """Command-line entry point for AutoCertify."""
 
 import argparse
+import logging
 
 from autocertify import __version__
+from autocertify.core.converters import CHOICES, ConverterUnavailable
+from autocertify.core.engines import ENGINES, EngineError, get_engine
+from autocertify.core.pipeline import FORMATS, ValidationFailed, run_job
 
 
-def main(argv=None):
+def build_parser():
     parser = argparse.ArgumentParser(
         prog="autocertify",
         description="Chatbot-driven bulk certificate generator.",
     )
     parser.add_argument("--version", action="version", version=f"autocertify {__version__}")
-    parser.parse_args(argv)
-    print("AutoCertify is under construction. Try: autocertify --version")
+    parser.add_argument("-v", "--verbose", action="store_true", help="show detailed progress")
+    commands = parser.add_subparsers(dest="command")
+
+    gen = commands.add_parser("generate", help="create certificates from a template and a list")
+    gen.add_argument("--template", required=True, help="a .docx or .pptx template")
+    gen.add_argument("--participants", required=True, help="a .csv or .xlsx list")
+    gen.add_argument("--format", choices=FORMATS, default="pdf", help="output format")
+    gen.add_argument("--engine", choices=sorted(ENGINES), default="python")
+    gen.add_argument("--converter", choices=CHOICES, default="auto", help="program that makes PDFs")
+    gen.add_argument("--jobs-dir", default="jobs", help="where job folders are created")
+    gen.add_argument("--dry-run", action="store_true", help="make one sample and a preview image")
+    return parser
+
+
+def print_issues(issues):
+    for issue in issues:
+        where = f"row {issue.row}" if issue.row else "file"
+        print(f"  [{issue.level.upper()}] {where}: {issue.message}")
+
+
+def cmd_generate(args):
+    try:
+        engine = get_engine(args.engine, prefer=args.converter)
+        result = run_job(
+            args.template, args.participants, jobs_dir=args.jobs_dir, fmt=args.format,
+            engine=engine, dry_run=args.dry_run,
+        )
+    except ValidationFailed as error:
+        print("Cannot continue. Please fix these problems:")
+        print_issues(error.issues)
+        return 1
+    except (ConverterUnavailable, EngineError, ValueError, FileNotFoundError) as error:
+        print(f"Error: {error}")
+        return 1
+
+    if result.issues:
+        print("Notes about your data:")
+        print_issues(result.issues)
+    print(f"\n{result.engine_used}")
+    print(f"Generated: {len(result.generated)}   Failed: {len(result.failed)}")
+    for item in result.failed:
+        print(f"  FAILED {item['name']}: {item['error']}")
+    print(f"Job folder: {result.job.root}")
+    if result.preview:
+        print(f"Preview:    {result.preview}")
+    if result.zip_path:
+        print(f"ZIP:        {result.zip_path}")
+    return 0 if not result.failed else 1
+
+
+def main(argv=None):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    # The console handler decides what is shown. (The job's log.txt always gets everything.)
+    console = logging.StreamHandler()
+    console.setLevel(logging.INFO if args.verbose else logging.WARNING)
+    console.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+    logging.basicConfig(level=logging.WARNING, handlers=[console], force=True)
+    if args.command == "generate":
+        return cmd_generate(args)
+    print("AutoCertify is under construction. Try: autocertify generate --help")
     return 0

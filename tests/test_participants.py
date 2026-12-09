@@ -142,3 +142,8 @@ def test_numbering_does_not_collide_with_a_real_name(tmp_path):
     f.write_text("Name\nRahul\nRahul\nRahul 2\n", encoding="utf-8")
     bases = [r["file_base"] for r in prepare_rows(load_participants(f))]
     assert bases == ["Rahul", "Rahul_2", "Rahul_2_2"]
+
+def test_digits_in_name_is_a_warning(tmp_path):
+    f = tmp_path / "p.csv"
+    f.write_text("Name,Email\nAsha 2,a@x.com\n", encoding="utf-8")
+    assert (2, "digits_in_name") in codes(validate_participants(load_participants(f)))
