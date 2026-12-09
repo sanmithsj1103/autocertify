@@ -1,0 +1,6 @@
+{
+  "Name": "AutoCertifyEngine",
+  "ProjectType": "Process",
+  "Description": "Blank Process",
+  "MainFile": "Main.xaml"
+}

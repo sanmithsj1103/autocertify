@@ -235,3 +235,6 @@ plan.md
 scratch/day2/*.docx
 jobs/
 scratch/day3/converter_test/
+uipath/packages/
+uipath/**/.settings/
+uipath/**/.tmh/

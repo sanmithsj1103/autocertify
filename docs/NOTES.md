@@ -28,3 +28,14 @@
 - Contract change from the plan: engine writes output/engine_status.csv; AutoCertify writes status.csv.
 - Rule: never trust an engine's "ok" without checking the file; no report = failure.
 - Logging: logger level decides what is recorded; each handler's level decides what is shown.
+
+
+## Day 4
+- `core/engines/common.py`: fill_templates shared by both engines (refactor, tests proved it safe).
+- `core/engines/uipath_engine.py`: starts UiRobot.exe with the job folder, then only checks files.
+- find_robot(): newest UiRobot.exe, because UiPath updates into new folders. UIROBOT_EXE wins.
+- Crash vs failure: no engine_status.csv = EngineError; per-person failures are normal.
+- `core/outputs.py`: pdf_placeholders / name_placeholder_left: refuse a PDF that still shows {{NAME}}.
+- tests: FakeRobot plays the robot; contract test: both engines give the same answers.
+- `uipath/`: AutoCertifyEngine project (Main, ProcessWord, ProcessPowerPoint).
+- prefill vs robot fill: (my own summary of the trade-off)

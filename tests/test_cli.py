@@ -47,3 +47,9 @@ def test_version_flag(capsys):
         main(["--version"])
     assert stop.value.code == 0
     assert "autocertify" in capsys.readouterr().out
+
+
+def test_uipath_engine_without_a_robot_is_a_friendly_error(samples, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("UIROBOT_EXE", str(tmp_path / "missing.exe"))
+    assert main(generate_args(samples, tmp_path, "--engine", "uipath")) == 1
+    assert "UIROBOT_EXE" in capsys.readouterr().out

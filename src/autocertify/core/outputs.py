@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 
+from .templates.base import find_placeholders
+
 logger = logging.getLogger(__name__)
 
 STATUS_FIELDS = ["file_base", "name", "email", "status", "error", "file"]
@@ -25,6 +27,32 @@ def pdf_to_png(pdf_path, png_path, dpi=150):
         image.save(str(png_path))
     finally:
         pdf.close()
+
+
+def pdf_placeholders(pdf_path):
+    """The {{PLACEHOLDER}} names that are still visible as text on page 1 of a PDF."""
+    pdf = pdfium.PdfDocument(str(pdf_path))
+    try:
+        page = pdf[0]
+        text_page = page.get_textpage()
+        try:
+            text = text_page.get_text_range()
+        finally:
+            text_page.close()
+            page.close()
+    finally:
+        pdf.close()
+    return find_placeholders(text)
+
+
+def name_placeholder_left(pdf_path):
+    """True if the PDF still shows {{NAME}}. If its text cannot be read, we give it the benefit
+    of the doubt (a certificate drawn as a picture has no text to read)."""
+    try:
+        return "name" in pdf_placeholders(pdf_path)
+    except Exception:
+        logger.debug("Could not read the text of %s", pdf_path, exc_info=True)
+        return False
 
 
 def finalize(job, rows, engine_status, fmt):
@@ -49,11 +77,13 @@ def finalize(job, rows, engine_status, fmt):
             result["error"] = error or "The engine reported a failure"
         elif not pdf.exists():
             result["error"] = "The engine said ok but no PDF was found"
+        elif name_placeholder_left(pdf):
+            result["error"] = "The PDF still shows {{NAME}}: the name was not filled in"
         else:
             try:
-                if fmt == "png":
-                    target = job.final_dir / f"{base}.png"
-                    pdf_to_png(pdf, target)
+                if fmt in ("png", "jpg"):
+                    target = job.final_dir / f"{base}.{fmt}"
+                    pdf_to_png(pdf, target)  # Pillow picks the image type from the file extension
                 else:
                     target = job.final_dir / f"{base}.pdf"
                     shutil.copyfile(pdf, target)

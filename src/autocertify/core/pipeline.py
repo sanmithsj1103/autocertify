@@ -19,7 +19,7 @@ from .templates import load_template
 
 logger = logging.getLogger(__name__)
 
-FORMATS = ("pdf", "png")
+FORMATS = ("pdf", "png", "jpg")
 
 
 class ValidationFailed(Exception):

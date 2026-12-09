@@ -1,0 +1,137 @@
+<Activity mc:Ignorable="sap sap2010" x:Class="ProcessPowerPoint" VisualBasic.Settings="{x:Null}" sap2010:WorkflowViewState.IdRef="ActivityBuilder_1" xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:sap="http://schemas.microsoft.com/netfx/2009/xaml/activities/presentation" xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation" xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib" xmlns:sc="clr-namespace:System.Collections;assembly=System.Private.CoreLib" xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib" xmlns:sco="clr-namespace:System.Collections.ObjectModel;assembly=System.Private.CoreLib" xmlns:sd="clr-namespace:System.Data;assembly=System.Data.Common" xmlns:ui="http://schemas.uipath.com/workflow/activities" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_TemplatePath" Type="InArgument(x:String)" />
+    <x:Property Name="in_WorkFile" Type="InArgument(x:String)" />
+    <x:Property Name="in_PdfFile" Type="InArgument(x:String)" />
+    <x:Property Name="in_Row" Type="InArgument(sd:DataRow)" />
+    <x:Property Name="in_Prefilled" Type="InArgument(x:Boolean)" />
+  </x:Members>
+  <TextExpression.NamespacesForImplementation>
+    <sco:Collection x:TypeArguments="x:String">
+      <x:String>System.Activities</x:String>
+      <x:String>System.Activities.Statements</x:String>
+      <x:String>System.Activities.Expressions</x:String>
+      <x:String>System.Activities.Validation</x:String>
+      <x:String>System.Activities.XamlIntegration</x:String>
+      <x:String>Microsoft.VisualBasic</x:String>
+      <x:String>Microsoft.VisualBasic.Activities</x:String>
+      <x:String>System</x:String>
+      <x:String>System.Collections</x:String>
+      <x:String>System.Collections.Generic</x:String>
+      <x:String>System.Collections.ObjectModel</x:String>
+      <x:String>System.Data</x:String>
+      <x:String>System.Diagnostics</x:String>
+      <x:String>System.Drawing</x:String>
+      <x:String>System.IO</x:String>
+      <x:String>System.Linq</x:String>
+      <x:String>System.Net.Mail</x:String>
+      <x:String>System.Xml</x:String>
+      <x:String>System.Xml.Linq</x:String>
+      <x:String>UiPath.Core</x:String>
+      <x:String>UiPath.Core.Activities</x:String>
+      <x:String>System.Windows.Markup</x:String>
+      <x:String>GlobalVariablesNamespace</x:String>
+      <x:String>GlobalConstantsNamespace</x:String>
+    </sco:Collection>
+  </TextExpression.NamespacesForImplementation>
+  <TextExpression.ReferencesForImplementation>
+    <sco:Collection x:TypeArguments="AssemblyReference">
+      <AssemblyReference>System.Activities</AssemblyReference>
+      <AssemblyReference>Microsoft.VisualBasic</AssemblyReference>
+      <AssemblyReference>System.Private.CoreLib</AssemblyReference>
+      <AssemblyReference>mscorlib</AssemblyReference>
+      <AssemblyReference>System.Data</AssemblyReference>
+      <AssemblyReference>System</AssemblyReference>
+      <AssemblyReference>System.Linq</AssemblyReference>
+      <AssemblyReference>System.Data.Common</AssemblyReference>
+      <AssemblyReference>System.Drawing</AssemblyReference>
+      <AssemblyReference>System.Drawing.Primitives</AssemblyReference>
+      <AssemblyReference>System.Drawing.Common</AssemblyReference>
+      <AssemblyReference>System.Core</AssemblyReference>
+      <AssemblyReference>System.Xml</AssemblyReference>
+      <AssemblyReference>System.Xml.Linq</AssemblyReference>
+      <AssemblyReference>PresentationFramework</AssemblyReference>
+      <AssemblyReference>WindowsBase</AssemblyReference>
+      <AssemblyReference>PresentationCore</AssemblyReference>
+      <AssemblyReference>System.Xaml</AssemblyReference>
+      <AssemblyReference>UiPath.System.Activities</AssemblyReference>
+      <AssemblyReference>UiPath.Presentations.Activities</AssemblyReference>
+      <AssemblyReference>System.Data.DataSetExtensions</AssemblyReference>
+      <AssemblyReference>System.Net.Mail</AssemblyReference>
+      <AssemblyReference>System.ObjectModel</AssemblyReference>
+      <AssemblyReference>System.ComponentModel.TypeConverter</AssemblyReference>
+    </sco:Collection>
+  </TextExpression.ReferencesForImplementation>
+  <Sequence DisplayName="Process PowerPoint certificate" sap2010:WorkflowViewState.IdRef="Sequence_1" sap2010:Annotation.AnnotationText="Fills the PowerPoint template for one participant row and exports it to PDF. Fails with an exception if no PDF is produced.">
+    <If DisplayName="If not prefilled, copy the template" sap2010:WorkflowViewState.IdRef="If_1" sap2010:Annotation.AnnotationText="Step 1: When the work file is not already prefilled, start from a fresh copy of the template (overwrite allowed).">
+      <If.Condition>
+        <InArgument x:TypeArguments="x:Boolean">
+          <VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="Not in_Prefilled" />
+        </InArgument>
+      </If.Condition>
+      <If.Then>
+        <Sequence DisplayName="Then" sap2010:WorkflowViewState.IdRef="Sequence_2">
+          <ui:CopyFile DisplayName="Copy template to work file" sap2010:WorkflowViewState.IdRef="CopyFile_1" Path="[in_TemplatePath]" Destination="[in_WorkFile]" Overwrite="True" />
+        </Sequence>
+      </If.Then>
+    </If>
+    <ui:PowerPointApplicationScope DisplayName="Use PowerPoint Presentation on work file" sap2010:WorkflowViewState.IdRef="PowerPointApplicationScope_1" PresentationPath="[in_WorkFile]" sap2010:Annotation.AnnotationText="Step 2: Opens the work file in PowerPoint. Placeholders are replaced and the presentation is exported to PDF inside this scope.">
+      <ui:PowerPointApplicationScope.Body>
+        <ActivityAction x:TypeArguments="ui:IPresentationQuickHandle">
+          <ActivityAction.Argument>
+            <DelegateInArgument x:TypeArguments="ui:IPresentationQuickHandle" Name="PowerPoint" />
+          </ActivityAction.Argument>
+          <Sequence DisplayName="Do" sap2010:WorkflowViewState.IdRef="Sequence_3">
+            <If DisplayName="If not prefilled, replace placeholders" sap2010:WorkflowViewState.IdRef="If_2" sap2010:Annotation.AnnotationText="Skip placeholder replacement when the presentation is already prefilled.">
+              <If.Condition>
+                <InArgument x:TypeArguments="x:Boolean">
+                  <VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="Not in_Prefilled" />
+                </InArgument>
+              </If.Condition>
+              <If.Then>
+                <Sequence DisplayName="Then" sap2010:WorkflowViewState.IdRef="Sequence_4">
+                  <ui:ForEach x:TypeArguments="sd:DataColumn" DisplayName="For each participant column" sap2010:WorkflowViewState.IdRef="ForEach`1_1" sap2010:Annotation.AnnotationText="For every CSV column, replaces the {{COLUMN_NAME}} placeholder with the row value.">
+                    <ui:ForEach.Values>
+                      <InArgument x:TypeArguments="sc:IEnumerable">
+                        <VisualBasicValue x:TypeArguments="sc:IEnumerable" ExpressionText="in_Row.Table.Columns" />
+                      </InArgument>
+                    </ui:ForEach.Values>
+                    <ui:ForEach.Body>
+                      <ActivityAction x:TypeArguments="sd:DataColumn">
+                        <ActivityAction.Argument>
+                          <DelegateInArgument x:TypeArguments="sd:DataColumn" Name="column" />
+                        </ActivityAction.Argument>
+                        <Sequence DisplayName="Body" sap2010:WorkflowViewState.IdRef="Sequence_5">
+                          <ui:FindAndReplaceTextInPresentation DisplayName="Replace column placeholder in presentation" sap2010:WorkflowViewState.IdRef="FindAndReplaceTextInPresentation_1" MatchCase="False" ReplaceAll="True" WholeWordsOnly="False" Presentation="[PowerPoint]" SearchFor="[&quot;{{&quot; + column.ColumnName.ToUpper() + &quot;}}&quot;]" ReplaceWith="[in_Row(column).ToString]" />
+                        </Sequence>
+                      </ActivityAction>
+                    </ui:ForEach.Body>
+                  </ui:ForEach>
+                </Sequence>
+              </If.Then>
+            </If>
+            <ui:SavePresentationAsPdf DisplayName="Save presentation as PDF" sap2010:WorkflowViewState.IdRef="SavePresentationAsPdf_1" Presentation="[PowerPoint]" PdfPath="[in_PdfFile]" ReplaceExisting="True" sap2010:Annotation.AnnotationText="Exports the presentation to the target PDF path." />
+          </Sequence>
+        </ActivityAction>
+      </ui:PowerPointApplicationScope.Body>
+    </ui:PowerPointApplicationScope>
+    <If DisplayName="If PDF was not created" sap2010:WorkflowViewState.IdRef="If_3" sap2010:Annotation.AnnotationText="Step 3: Verifies the PDF exists; otherwise throws so the caller records a failure.">
+      <If.Condition>
+        <InArgument x:TypeArguments="x:Boolean">
+          <VisualBasicValue x:TypeArguments="x:Boolean" ExpressionText="Not System.IO.File.Exists(in_PdfFile)" />
+        </InArgument>
+      </If.Condition>
+      <If.Then>
+        <Sequence DisplayName="Then" sap2010:WorkflowViewState.IdRef="Sequence_6">
+          <Throw DisplayName="Throw PDF not created" sap2010:WorkflowViewState.IdRef="Throw_1">
+            <Throw.Exception>
+              <InArgument x:TypeArguments="s:Exception">
+                <VisualBasicValue x:TypeArguments="s:Exception" ExpressionText="New Exception(&quot;PDF was not created&quot;)" />
+              </InArgument>
+            </Throw.Exception>
+          </Throw>
+        </Sequence>
+      </If.Then>
+    </If>
+  </Sequence>
+</Activity>

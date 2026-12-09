@@ -1,0 +1,26 @@
+{
+  "$schema": "https://cloud.uipath.com/draft/2024-12/entry-point",
+  "entryPoints": [
+    {
+      "filePath": "Main.xaml",
+      "uniqueId": "f522de8c-1c20-4bcc-b9fd-f98c7304d489",
+      "type": "process",
+      "input": {
+        "type": "object",
+        "properties": {
+          "in_JobFolder": {
+            "type": "string",
+            "x-default-expression": "\"D:/Projects/autocertify/jobs/20261209_194516\"",
+            "default": "D:/Projects/autocertify/jobs/20261209_194516"
+          },
+          "in_Prefilled": {
+            "type": "boolean",
+            "x-default-expression": "True",
+            "default": true
+          }
+        },
+        "required": []
+      }
+    }
+  ]
+}

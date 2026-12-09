@@ -2,15 +2,17 @@
 
 from .base import Engine, EngineError
 from .python_engine import PythonEngine
+from .uipath_engine import UiPathEngine
 
-ENGINES = {"python": PythonEngine}
+ENGINES = {"python": PythonEngine, "uipath": UiPathEngine}
 
 
 def get_engine(name, **options):
     try:
-        return ENGINES[name](**options)
+        engine_class = ENGINES[name]
     except KeyError:
         raise EngineError(f"Unknown engine '{name}'. Choose from: {', '.join(ENGINES)}") from None
+    return engine_class(**options)
 
 
-__all__ = ["ENGINES", "Engine", "EngineError", "PythonEngine", "get_engine"]
+__all__ = ["ENGINES", "Engine", "EngineError", "PythonEngine", "UiPathEngine", "get_engine"]

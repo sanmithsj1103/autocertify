@@ -3,6 +3,8 @@
 import argparse
 import logging
 
+from dotenv import load_dotenv
+
 from autocertify import __version__
 from autocertify.core.converters import CHOICES, ConverterUnavailable
 from autocertify.core.engines import ENGINES, EngineError, get_engine
@@ -24,6 +26,8 @@ def build_parser():
     gen.add_argument("--format", choices=FORMATS, default="pdf", help="output format")
     gen.add_argument("--engine", choices=sorted(ENGINES), default="python")
     gen.add_argument("--converter", choices=CHOICES, default="auto", help="program that makes PDFs")
+    gen.add_argument("--uipath-prefill", action="store_true",
+                     help="UiPath engine: let Python fill the templates; the robot only makes PDFs")
     gen.add_argument("--jobs-dir", default="jobs", help="where job folders are created")
     gen.add_argument("--dry-run", action="store_true", help="make one sample and a preview image")
     return parser
@@ -35,9 +39,18 @@ def print_issues(issues):
         print(f"  [{issue.level.upper()}] {where}: {issue.message}")
 
 
+def engine_options(args):
+    """Each engine understands different options."""
+    if args.engine == "python":
+        return {"prefer": args.converter}
+    if args.engine == "uipath":
+        return {"prefill": args.uipath_prefill}
+    return {}
+
+
 def cmd_generate(args):
     try:
-        engine = get_engine(args.engine, prefer=args.converter)
+        engine = get_engine(args.engine, **engine_options(args))
         result = run_job(
             args.template, args.participants, jobs_dir=args.jobs_dir, fmt=args.format,
             engine=engine, dry_run=args.dry_run,
@@ -66,6 +79,7 @@ def cmd_generate(args):
 
 
 def main(argv=None):
+    load_dotenv()  # reads the .env file in the current folder, if there is one
     parser = build_parser()
     args = parser.parse_args(argv)
     # The console handler decides what is shown. (The job's log.txt always gets everything.)

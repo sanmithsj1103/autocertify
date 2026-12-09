@@ -93,3 +93,7 @@ def test_missing_engine_report_is_treated_as_failure(tmp_path, samples):
                      jobs_dir=tmp_path, engine=ForgetfulEngine())
     assert len(result.generated) == 0  # Aarav said ok, but there is no PDF file either
     assert len(result.failed) == 5
+
+def test_jpg_format(tmp_path, samples, make_converter):
+    result = run(tmp_path, samples, converter=make_converter(), fmt="jpg")
+    assert (result.job.final_dir / "Priya_Nair.jpg").exists()

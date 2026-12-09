@@ -3,7 +3,7 @@ import zipfile
 from PIL import Image
 
 from autocertify.core.jobs import create_job
-from autocertify.core.outputs import finalize, make_zip, pdf_to_png
+from autocertify.core.outputs import finalize, make_zip, pdf_placeholders, pdf_to_png
 
 
 def blank_pdf(path, size=(400, 300)):
@@ -51,3 +51,27 @@ def test_finalize_png_and_zip(tmp_path, samples):
     assert (job.final_dir / "Asha.png").exists()
     with zipfile.ZipFile(make_zip(job, results)) as archive:
         assert sorted(archive.namelist()) == ["Asha.png", "Mia.png", "status.csv"]
+
+
+def test_pdf_placeholders_reads_the_text_of_a_pdf(tmp_path, text_pdf):
+    pdf = tmp_path / "a.pdf"
+    text_pdf(pdf, "Dear {{NAME}}, role {{ROLE}}")
+    assert pdf_placeholders(pdf) == {"name", "role"}
+
+
+def test_a_pdf_without_text_has_no_placeholders(tmp_path):
+    pdf = tmp_path / "a.pdf"
+    blank_pdf(pdf)
+    assert pdf_placeholders(pdf) == set()
+
+
+def test_finalize_refuses_a_pdf_that_still_shows_the_name_placeholder(tmp_path, samples, text_pdf):
+    rows = [{"file_base": "Asha", "name": "Asha"}, {"file_base": "Ravi", "name": "Ravi"}]
+    job = create_job(tmp_path, samples / "template_basic.docx", rows)
+    text_pdf(job.pdf_dir / "Asha.pdf", "Dear {{NAME}}")  # the robot forgot to fill the name
+    text_pdf(job.pdf_dir / "Ravi.pdf", "Dear Ravi, {{EVENT}}")  # a left-over EVENT is allowed
+    status = {"Asha": ("ok", ""), "Ravi": ("ok", "")}
+    results = {r["file_base"]: r for r in finalize(job, rows, status, "pdf")}
+    assert results["Asha"]["status"] == "failed"
+    assert "not filled in" in results["Asha"]["error"]
+    assert results["Ravi"]["status"] == "generated"
