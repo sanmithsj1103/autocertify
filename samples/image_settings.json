@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "fields": [
+    {
+      "text": "{{NAME}}",
+      "x": 0.5,
+      "y": 0.49,
+      "size": 54,
+      "color": "#1F3864",
+      "bold": true,
+      "font": "Georgia",
+      "width": 0.92
+    }
+  ]
+}

@@ -94,6 +94,23 @@ def test_missing_engine_report_is_treated_as_failure(tmp_path, samples):
     assert len(result.generated) == 0  # Aarav said ok, but there is no PDF file either
     assert len(result.failed) == 5
 
+
 def test_jpg_format(tmp_path, samples, make_converter):
     result = run(tmp_path, samples, converter=make_converter(), fmt="jpg")
     assert (result.job.final_dir / "Priya_Nair.jpg").exists()
+
+
+def test_a_picture_template_works_and_keeps_its_original(tmp_path, samples, make_converter):
+    result = run(tmp_path, samples, template="template_image.png", converter=make_converter(),
+                 image_settings=samples / "image_settings.json")
+    assert len(result.generated) == 5
+    assert (result.job.input_dir / "template.pptx").exists()
+    assert (result.job.input_dir / "template_original.png").exists()
+    assert (result.job.input_dir / "template_settings.json").exists()
+    assert result.job.meta()["template_kind"] == "image"
+
+
+def test_every_run_gets_a_preview_of_the_first_certificate(tmp_path, samples, make_converter):
+    result = run(tmp_path, samples, converter=make_converter())
+    assert result.preview == result.job.root / "preview.png"
+    assert result.preview.exists()

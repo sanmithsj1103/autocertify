@@ -28,8 +28,14 @@ def build_parser():
     gen.add_argument("--converter", choices=CHOICES, default="auto", help="program that makes PDFs")
     gen.add_argument("--uipath-prefill", action="store_true",
                      help="UiPath engine: let Python fill the templates; the robot only makes PDFs")
+    gen.add_argument("--image-settings", help="JSON file: where the name goes on a picture")
     gen.add_argument("--jobs-dir", default="jobs", help="where job folders are created")
     gen.add_argument("--dry-run", action="store_true", help="make one sample and a preview image")
+
+    run = commands.add_parser("run", help="open the web interface")
+    run.add_argument("--port", type=int, default=7860)
+    run.add_argument("--jobs-dir", default="jobs")
+    run.add_argument("--no-browser", action="store_true", help="do not open the browser")
     return parser
 
 
@@ -53,7 +59,7 @@ def cmd_generate(args):
         engine = get_engine(args.engine, **engine_options(args))
         result = run_job(
             args.template, args.participants, jobs_dir=args.jobs_dir, fmt=args.format,
-            engine=engine, dry_run=args.dry_run,
+            engine=engine, dry_run=args.dry_run, image_settings=args.image_settings,
         )
     except ValidationFailed as error:
         print("Cannot continue. Please fix these problems:")
@@ -78,6 +84,13 @@ def cmd_generate(args):
     return 0 if not result.failed else 1
 
 
+def cmd_run(args):
+    from autocertify.app import launch  # imported here because gradio is slow to load
+
+    launch(port=args.port, open_browser=not args.no_browser, jobs_dir=args.jobs_dir)
+    return 0
+
+
 def main(argv=None):
     load_dotenv()  # reads the .env file in the current folder, if there is one
     parser = build_parser()
@@ -89,5 +102,7 @@ def main(argv=None):
     logging.basicConfig(level=logging.WARNING, handlers=[console], force=True)
     if args.command == "generate":
         return cmd_generate(args)
-    print("AutoCertify is under construction. Try: autocertify generate --help")
+    if args.command == "run":
+        return cmd_run(args)
+    print("AutoCertify: try 'autocertify run' for the web app, or 'autocertify generate --help'.")
     return 0

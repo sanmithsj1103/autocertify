@@ -41,3 +41,13 @@ def test_the_placeholder_check_sees_real_pdfs(tmp_path, samples, template):
     ) == {}
     assert "name" in pdf_placeholders(tmp_path / "unfilled.pdf")
     assert pdf_placeholders(tmp_path / "filled.pdf") == set()
+
+
+def test_a_picture_template_end_to_end(tmp_path, samples):
+    result = run_job(
+        samples / "template_image.png", samples / "participants_clean.csv", jobs_dir=tmp_path,
+        fmt="png", engine=PythonEngine(prefer="libreoffice"),
+        image_settings=samples / "image_settings.json",
+    )
+    assert len(result.generated) == 5 and not result.failed
+    assert Image.open(result.job.final_dir / "Priya_Nair.png").size[0] > 500

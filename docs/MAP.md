@@ -14,6 +14,7 @@
 | Change what the robot does | `uipath/AutoCertifyEngine/` in UiPath Studio, then re-publish; rules are in `uipath/README.md` |
 | Change how the robot is started | `UiPathEngine.run` in `core/engines/uipath_engine.py` |
 | Change which PDFs are refused | `name_placeholder_left` in `core/outputs.py` |
+| Change the webpage | `src/autocertify/app.py` |
 
 ## The job folder contract
 See the docstring at the top of `core/jobs.py`.
