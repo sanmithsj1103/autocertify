@@ -97,8 +97,11 @@ def is_image(path):
 
 def image_to_pptx(image_path, settings, out_path):
     """Build a one-slide PowerPoint: the picture fills the slide, text boxes sit on top."""
-    with Image.open(image_path) as image:
-        width, height = image.size
+    try:
+        with Image.open(image_path) as image:
+            width, height = image.size
+    except Exception:
+        raise ValueError("The picture could not be read. Is it a valid PNG or JPG file?") from None
     presentation = Presentation()
     presentation.slide_width = Inches(SLIDE_WIDTH_INCHES)
     presentation.slide_height = Emu(int(presentation.slide_width * height / width))

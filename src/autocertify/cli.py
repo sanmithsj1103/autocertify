@@ -32,6 +32,9 @@ def build_parser():
     gen.add_argument("--jobs-dir", default="jobs", help="where job folders are created")
     gen.add_argument("--dry-run", action="store_true", help="make one sample and a preview image")
 
+    doctor = commands.add_parser("doctor", help="check what this computer can do")
+    doctor.add_argument("--jobs-dir", default="jobs")
+
     run = commands.add_parser("run", help="open the web interface")
     run.add_argument("--port", type=int, default=7860)
     run.add_argument("--jobs-dir", default="jobs")
@@ -84,6 +87,21 @@ def cmd_generate(args):
     return 0 if not result.failed else 1
 
 
+def cmd_doctor(args):
+    from autocertify.core.doctor import FAIL, OK, run_checks
+
+    labels = {OK: " OK ", "warn": "WARN", FAIL: "FAIL"}
+    checks = run_checks(args.jobs_dir)
+    for check in checks:
+        print(f"[{labels[check.status]}] {check.name}: {check.detail}")
+        if check.hint and check.status != OK:
+            print(f"        -> {check.hint}")
+    failed = [c for c in checks if c.status == FAIL]
+    print("\nEverything required is in place." if not failed
+          else f"\n{len(failed)} problem(s) to fix.")
+    return 1 if failed else 0
+
+
 def cmd_run(args):
     from autocertify.app import launch  # imported here because gradio is slow to load
 
@@ -104,5 +122,8 @@ def main(argv=None):
         return cmd_generate(args)
     if args.command == "run":
         return cmd_run(args)
-    print("AutoCertify: try 'autocertify run' for the web app, or 'autocertify generate --help'.")
+    if args.command == "doctor":
+        return cmd_doctor(args)
+    print("AutoCertify: try 'autocertify run' (web app), 'autocertify doctor' or "
+          "'autocertify generate --help'.")
     return 0

@@ -1,6 +1,7 @@
 """Turning PDFs into the files the user receives: PDF copies, PNG images, and a ZIP."""
 
 import csv
+import io
 import logging
 import shutil
 import zipfile
@@ -55,6 +56,17 @@ def name_placeholder_left(pdf_path):
         return False
 
 
+def safe_cell(value):
+    """Stop a spreadsheet program from running a cell as a formula (CSV injection)."""
+    text = str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+def status_rows(results):
+    protected = ("file_base", "name", "email", "error", "file")
+    return [{**r, **{key: safe_cell(r[key]) for key in protected}} for r in results]
+
+
 def finalize(job, rows, engine_status, fmt):
     """Combine participant rows with what the engine reported, and make the final files.
 
@@ -101,15 +113,23 @@ def write_status(job, results):
     with open(job.status_path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=STATUS_FIELDS)
         writer.writeheader()
-        writer.writerows(results)
+        writer.writerows(status_rows(results))
 
 
-def make_zip(job, results):
-    """Zip every generated file plus status.csv. Returns the path of the ZIP."""
-    zip_path = job.root / "certificates.zip"
+def build_zip(zip_path, results):
+    """Zip every generated file plus a status.csv made from `results`."""
+    text = io.StringIO()
+    writer = csv.DictWriter(text, fieldnames=STATUS_FIELDS, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(status_rows(results))
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
         for result in results:
             if result["status"] == GENERATED:
                 archive.write(result["file"], arcname=Path(result["file"]).name)
-        archive.write(job.status_path, arcname="status.csv")
-    return zip_path
+        archive.writestr("status.csv", text.getvalue())
+    return Path(zip_path)
+
+
+def make_zip(job, results):
+    """Zip the job's certificates. Returns the path of the ZIP (inside the job folder)."""
+    return build_zip(job.root / "certificates.zip", results)

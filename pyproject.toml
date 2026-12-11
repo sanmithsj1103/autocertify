@@ -4,11 +4,27 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "autocertify"
-version = "0.0.1"
-description = "Chatbot-driven bulk certificate generator that uses UiPath RPA"
+dynamic = ["version"]
+description = "Chatbot-driven bulk certificate generator for Word, PowerPoint and picture templates, with UiPath RPA"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "AutoCertify contributors" }]
+keywords = ["certificates", "automation", "rpa", "uipath", "gradio", "chatbot", "docx", "pptx"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Education",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business",
+]
 dependencies = [
     "gradio",
     "pandas",
@@ -18,14 +34,23 @@ dependencies = [
     "pypdfium2",
     "pillow",
     "python-dotenv",
+    "requests",
     "pywin32>=306; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "pre-commit"]
+dev = ["pytest", "ruff", "pre-commit", "build", "twine"]
+
+[project.urls]
+Homepage = "https://github.com/sanmithsj1103/autocertify"
+Issues = "https://github.com/sanmithsj1103/autocertify/issues"
+Changelog = "https://github.com/sanmithsj1103/autocertify/blob/main/CHANGELOG.md"
 
 [project.scripts]
 autocertify = "autocertify.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "autocertify.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

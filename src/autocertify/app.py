@@ -1,4 +1,5 @@
-"""The Gradio web interface. It only collects input and shows output; the work is done by core."""
+"""The Gradio web interface. It only collects input and shows output; the work is done by core
+and chat."""
 
 import logging
 from pathlib import Path
@@ -6,10 +7,10 @@ from pathlib import Path
 import gradio as gr
 from PIL import Image
 
-from autocertify.core.converters import ConverterUnavailable
-from autocertify.core.engines import EngineError, FallbackEngine, PythonEngine, UiPathEngine
-from autocertify.core.pipeline import FORMATS, ValidationFailed, check_inputs, run_job
-from autocertify.core.reporting import format_blocking, format_issues, format_result, result_rows
+from autocertify.chat.commands import handle
+from autocertify.chat.intents import GeminiParser
+from autocertify.chat.session import Reply, Session
+from autocertify.core.pipeline import FORMATS
 from autocertify.core.templates.image_template import (
     ImageSettings,
     TextField,
@@ -21,13 +22,13 @@ logger = logging.getLogger(__name__)
 
 TEMPLATE_TYPES = [".docx", ".pptx", ".png", ".jpg", ".jpeg"]
 FONTS = ["Calibri", "Arial", "Georgia", "Times New Roman", "Verdana", "Segoe UI", "Courier New"]
-FRIENDLY_ERRORS = (
-    ValidationFailed, EngineError, ConverterUnavailable, ValueError, FileNotFoundError,
-)
+ENGINE_LABELS = {"python": "Python", "uipath": "UiPath"}
 
 HELLO = (
     "Hi! I'm AutoCertify. Upload a certificate template (.docx, .pptx or a picture) and a "
-    "participant list (.csv or .xlsx), then press **Validate**, **Dry run** and **Generate all**."
+    "participant list (.csv or .xlsx). Then use the buttons or type a command, such as "
+    "**validate**, **dry run**, **generate as png**, **download zip**, **send email** or "
+    "**help**."
 )
 
 
@@ -43,31 +44,23 @@ def file_path(value):
     return getattr(value, "path", None) or getattr(value, "name", None)
 
 
-def make_engine(name, prefill=False, fallback=True):
-    """Build the engine the user picked."""
-    if name == "UiPath":
-        engine = UiPathEngine(prefill=prefill)
-        return FallbackEngine(engine, PythonEngine()) if fallback else engine
-    return PythonEngine()
-
-
 def image_settings(x_pct, y_pct, size, color, bold, font):
     return ImageSettings([TextField(
         text="{{NAME}}", x=x_pct / 100, y=y_pct / 100, size=size, color=color, bold=bold, font=font,
     )])
 
 
-def say(history, user, assistant):
-    return [*(history or []), {"role": "user", "content": user},
-            {"role": "assistant", "content": assistant}]
-
-
-def missing_input_message(template, participants):
-    if not template:
-        return "Please upload a certificate template first."
-    if not participants:
-        return "Please upload the participant list (.csv or .xlsx) first."
-    return None
+def sync(session, template, participants, fmt, engine, prefill, fallback, test_mode, subject,
+         body, x_pct, y_pct, size, color, bold, font):
+    """Copy what is on the screen into the session."""
+    session.template = file_path(template)
+    session.participants = file_path(participants)
+    session.fmt = (fmt or "pdf").lower()
+    session.engine = (engine or "python").lower()
+    session.prefill, session.fallback, session.test_mode = prefill, fallback, test_mode
+    session.subject, session.body = subject, body
+    session.look = image_settings(x_pct, y_pct, size, color, bold, font)
+    return session
 
 
 # ------------------------------------------------------------------- handlers
@@ -97,72 +90,36 @@ def on_click(template, size, color, bold, font, evt: gr.SelectData):
     return x_pct, y_pct, shown
 
 
-def on_validate(template, participants, x_pct, y_pct, size, color, bold, font, history):
-    problem = missing_input_message(template, participants)
-    if problem:
-        return say(history, "Validate", problem)
-    settings = image_settings(x_pct, y_pct, size, color, bold, font)
+def respond(text, history, session, *screen):
+    """One message (typed, or sent by a button). `screen` = the values of the controls."""
+    text = (text or "").strip()
+    if not text:
+        return history, session, gr.update(), gr.update(), gr.update(), gr.update(), gr.update(), ""
+    session = sync(session or Session(), *screen)
     try:
-        rows, issues = check_inputs(file_path(template), file_path(participants), settings)
-        reply = format_issues(issues, len(rows))
-    except ValidationFailed as error:
-        reply = format_blocking(error.issues)
-    except FRIENDLY_ERRORS as error:
-        reply = f"I couldn't check the files: {error}"
-    except Exception as error:  # a bug: say so, and keep the details in the log
-        logger.exception("Unexpected error while validating")
-        reply = f"Something unexpected went wrong: {error}"
-    return say(history, "Validate", reply)
-
-
-def _run(dry_run, template, participants, fmt, engine_name, prefill, fallback,
-         x_pct, y_pct, size, color, bold, font, history):
-    """Shared by Dry run and Generate. Returns (history, preview, table, zip)."""
-    label = "Dry run" if dry_run else f"Generate all as {fmt}"
-    problem = missing_input_message(template, participants)
-    if problem:
-        return say(history, label, problem), None, [], None
-    try:
-        result = run_job(
-            file_path(template), file_path(participants),
-            fmt=fmt.lower(), engine=make_engine(engine_name, prefill, fallback),
-            dry_run=dry_run,
-            image_settings=image_settings(x_pct, y_pct, size, color, bold, font),
-        )
-    except ValidationFailed as error:
-        return say(history, label, format_blocking(error.issues)), None, [], None
-    except FRIENDLY_ERRORS as error:
-        return say(history, label, f"That didn't work: {error}"), None, [], None
-    except Exception as error:
-        logger.exception("Unexpected error while generating")
-        return say(history, label, f"Something unexpected went wrong: {error}"), None, [], None
-
-    reply = format_result(result, dry_run)
-    if dry_run and result.preview:
-        reply += "\nThe preview is on the right. If it looks right, press **Generate all**."
-    elif result.zip_path:
-        reply += "\nYour ZIP is ready to download on the right (the preview shows the first one)."
+        reply = handle(session, text, llm=GeminiParser.from_env())
+    except Exception as error:  # the chat layer already catches known problems
+        logger.exception("Unexpected error")
+        reply = Reply(f"Something unexpected went wrong: {error}")
+    history = [*(history or []), {"role": "user", "content": text},
+               {"role": "assistant", "content": reply.text}]
     return (
-        say(history, label, reply),
-        str(result.preview) if result.preview else None,
-        result_rows(result),
-        str(result.zip_path) if result.zip_path else None,
+        history,
+        session,
+        reply.preview or gr.update(),
+        reply.table if reply.table is not None else gr.update(),
+        reply.zip_path or gr.update(),
+        session.fmt.upper(),  # the chat may have changed these ("generate as png")
+        ENGINE_LABELS[session.engine],
+        "",
     )
-
-
-def on_dry_run(*args):
-    history, preview, table, _zip = _run(True, *args)
-    return history, preview, table, None
-
-
-def on_generate(*args):
-    return _run(False, *args)
 
 
 # ------------------------------------------------------------------------ layout
 def build_app():
     with gr.Blocks(title="AutoCertify") as demo:
         gr.Markdown("# AutoCertify\nBulk certificates from a template and a participant list.")
+        session = gr.State(Session())
         with gr.Row():
             with gr.Column(scale=4):
                 template = gr.File(label="Certificate template (.docx, .pptx, .png, .jpg)",
@@ -177,6 +134,13 @@ def build_app():
                         False, label="Let Python fill the template; the robot only makes PDFs")
                     fallback = gr.Checkbox(
                         True, label="If the robot can't run, use the Python engine instead")
+                with gr.Accordion("Email", open=False):
+                    test_mode = gr.Checkbox(
+                        True, label="Test mode: send 2 certificates to my own address only")
+                    subject = gr.Textbox("Your certificate", label="Subject")
+                    body = gr.Textbox(
+                        "Dear {name},\n\nPlease find your certificate attached.\n\n"
+                        "Regards,\n{sender}", lines=5, label="Message ({name} = the person's name)")
                 with gr.Group(visible=False) as image_tools:
                     gr.Markdown(
                         "**Picture template:** click where the name goes (or use the sliders).")
@@ -191,33 +155,39 @@ def build_app():
                         font = gr.Dropdown(
                             FONTS, value="Calibri", allow_custom_value=True, label="Font")
                         bold = gr.Checkbox(True, label="Bold")
-                with gr.Row():
-                    validate_btn = gr.Button("Validate")
-                    dry_btn = gr.Button("Dry run")
-                    generate_btn = gr.Button("Generate all", variant="primary")
             with gr.Column(scale=5):
                 try:
-                    chat = gr.Chatbot(type="messages", height=380, label="AutoCertify")
+                    chat = gr.Chatbot(type="messages", height=340, label="AutoCertify")
                 except TypeError:  # newer Gradio always uses the 'messages' format
-                    chat = gr.Chatbot(height=380, label="AutoCertify")
+                    chat = gr.Chatbot(height=340, label="AutoCertify")
+                message = gr.Textbox(placeholder="Type a command, e.g. 'generate as png' or 'help'",
+                                     show_label=False)
+                with gr.Row():
+                    buttons = {name: gr.Button(label, variant=kind) for name, label, kind in (
+                        ("validate", "Validate", "secondary"), ("dry run", "Dry run", "secondary"),
+                        ("generate", "Generate all", "primary"),
+                        ("download zip", "ZIP", "secondary"),
+                        ("send email", "Send emails", "secondary"))}
                 preview = gr.Image(label="Preview", type="filepath", interactive=False)
                 table = gr.Dataframe(headers=["Name", "Status", "Details"], label="Results",
                                      interactive=False, wrap=True)
                 zip_file = gr.File(label="Download ZIP", interactive=False)
 
         look = [x_pct, y_pct, size, color, bold, font]
-        files = [template, participants]
-        run_inputs = [*files, fmt, engine, prefill, fallback, *look, chat]
+        screen = [template, participants, fmt, engine, prefill, fallback, test_mode, subject,
+                  body, *look]
+        outputs = [chat, session, preview, table, zip_file, fmt, engine, message]
 
         template.change(on_template_change, [template], [image_tools, placement], api_name=False)
         placement.select(on_click, [template, size, color, bold, font], [x_pct, y_pct, placement],
                          api_name=False)
         for control in look:
             control.change(on_placement_change, [template, *look], [placement], api_name=False)
-        validate_btn.click(on_validate, [*files, *look, chat], [chat], api_name="validate")
-        dry_btn.click(on_dry_run, run_inputs, [chat, preview, table, zip_file], api_name="dry_run")
-        generate_btn.click(on_generate, run_inputs, [chat, preview, table, zip_file],
-                           api_name="generate")
+
+        message.submit(respond, [message, chat, session, *screen], outputs, api_name="chat")
+        for command, button in buttons.items():
+            button.click(lambda *args, c=command: respond(c, *args), [chat, session, *screen],
+                         outputs, api_name=command.replace(" ", "_"))
         demo.load(lambda: [{"role": "assistant", "content": HELLO}], outputs=[chat], api_name=False)
     return demo
 

@@ -3,86 +3,59 @@ from types import SimpleNamespace
 import pytest
 
 from autocertify import app
+from autocertify.chat import actions
+from autocertify.chat.session import Session
 from autocertify.cli import build_parser, main
-from autocertify.core.engines import FallbackEngine, PythonEngine, UiPathEngine
+from autocertify.core.engines import PythonEngine
 
 LOOK = (50, 50, 44, "#1F3864", True, "Calibri")  # x%, y%, size, colour, bold, font
 
 
+def screen(template, participants, fmt="PDF", engine="Python", test_mode=True):
+    """The values of the controls on the page, in the order the app expects them."""
+    return (str(template), str(participants), fmt, engine, False, True, test_mode,
+            "Your certificate", "Dear {name}", *LOOK)
+
+
 @pytest.fixture
 def fast_engine(monkeypatch, tmp_path, make_converter):
-    """Use a fake converter, and keep job folders inside the test's temp folder."""
     monkeypatch.chdir(tmp_path)
     fake = PythonEngine(converter=make_converter())
-    monkeypatch.setattr(app, "make_engine", lambda *a, **k: fake)
-
-
-def last(history):
-    return history[-1]["content"]
+    monkeypatch.setattr(actions, "make_engine", lambda *a, **k: fake)
 
 
 def test_the_page_can_be_built():
     assert app.build_app() is not None
 
 
-def test_make_engine_picks_the_right_engine():
-    assert isinstance(app.make_engine("Python"), PythonEngine)
-    assert isinstance(app.make_engine("UiPath", fallback=False), UiPathEngine)
-    assert isinstance(app.make_engine("UiPath", fallback=True), FallbackEngine)
+def test_a_message_gets_a_reply_and_the_chat_can_change_the_controls(fast_engine, samples):
+    values = screen(samples / "template_basic.docx", samples / "participants_clean.csv")
+    history, session, preview, table, zip_file, fmt, engine, cleared = app.respond(
+        "generate as png", [], Session(), *values)
+    assert [m["role"] for m in history] == ["user", "assistant"]
+    assert "5 generated, 0 failed" in history[-1]["content"]
+    assert (fmt, engine, cleared) == ("PNG", "Python", "")  # the PNG radio button follows the chat
+    assert zip_file.endswith("certificates.zip") and len(table) == 5
 
 
-def test_missing_files_get_a_helpful_message(samples):
-    assert "template" in last(app.on_validate(None, None, *LOOK, []))
-    template = str(samples / "template_basic.docx")
-    assert "participant" in last(app.on_validate(template, None, *LOOK, []))
+def test_an_empty_message_changes_nothing(samples):
+    values = screen(samples / "template_basic.docx", samples / "participants_clean.csv")
+    result = app.respond("   ", [{"role": "user", "content": "x"}], Session(), *values)
+    assert result[0] == [{"role": "user", "content": "x"}]
 
 
-def test_validate_reports_the_messy_file(samples):
-    history = app.on_validate(str(samples / "template_basic.docx"),
-                              str(samples / "participants_with_issues.csv"), *LOOK, [])
-    assert "1 error(s)" in last(history) and "row 4" in last(history)
-
-
-def test_a_template_without_the_name_placeholder_is_explained(tmp_path, samples):
-    from docx import Document
-
-    empty = tmp_path / "empty.docx"
-    Document().save(empty)
-    history = app.on_validate(str(empty), str(samples / "participants_clean.csv"), *LOOK, [])
-    assert "can't continue" in last(history)
-
-
-def test_dry_run_returns_a_preview(fast_engine, samples):
-    history, preview, table, zip_file = app.on_dry_run(
-        str(samples / "template_basic.docx"), str(samples / "participants_clean.csv"),
-        "PDF", "Python", False, True, *LOOK, [])
-    assert "Dry run: **1 generated, 0 failed**" in last(history)
-    assert preview and preview.endswith("preview.png")
-    assert len(table) == 1 and zip_file is None
-
-
-def test_generate_returns_a_zip_a_table_and_a_preview(fast_engine, samples):
-    history, preview, table, zip_file = app.on_generate(
-        str(samples / "template_basic.pptx"), str(samples / "participants_clean.csv"),
-        "PNG", "Python", False, True, *LOOK, [])
-    assert "5 generated, 0 failed" in last(history)
-    assert zip_file.endswith("certificates.zip") and preview
-    assert [row[1] for row in table] == ["generated"] * 5
+def test_the_session_remembers_between_messages(fast_engine, samples):
+    values = screen(samples / "template_basic.docx", samples / "participants_clean.csv")
+    history, session, *_ = app.respond("generate", [], Session(), *values)
+    history, session, *_ = app.respond("status", history, session, *values)
+    assert "5 generated, 0 failed" in history[-1]["content"]
+    assert len(history) == 4
 
 
 def test_a_picture_template_through_the_app(fast_engine, samples):
-    history, preview, table, zip_file = app.on_generate(
-        str(samples / "template_image.png"), str(samples / "participants_clean.csv"),
-        "PDF", "Python", False, True, *LOOK, [])
-    assert "5 generated" in last(history)
-
-
-def test_problems_become_chat_messages_not_crashes(samples):
-    history, preview, table, zip_file = app.on_generate(
-        str(samples / "template_basic.docx"), str(samples / "participants_clean.csv"),
-        "PDF", "UiPath", False, False, *LOOK, [])  # UiPath, no fallback, no robot installed here
-    assert "didn't work" in last(history) or "went wrong" in last(history)
-    assert zip_file is None
+    values = screen(samples / "template_image.png", samples / "participants_clean.csv")
+    history, *_ = app.respond("generate", [], Session(), *values)
+    assert "5 generated" in history[-1]["content"]
 
 
 def test_clicking_the_picture_sets_the_position_as_percentages(samples):

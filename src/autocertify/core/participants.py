@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 
 MAX_NAME_LENGTH = 40
+MAX_PARTICIPANTS = 5000  # a safety limit for one job
 FILENAME_BAD_CHARS = '\\/:*?"<>|'
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 WINDOWS_RESERVED = {"con", "prn", "aux", "nul"}
@@ -16,13 +17,20 @@ WINDOWS_RESERVED |= {f"lpt{i}" for i in range(1, 10)}
 # Different people name their columns differently. Map the common spellings
 # to the three names the rest of the program uses.
 COLUMN_ALIASES = {
-    "name": {"name", "full name", "fullname", "participant", "participant name", "student name"},
+    "name": {
+        "name", "full name", "fullname", "participant", "participant name", "student",
+        "student name", "attendee", "attendee name", "member", "candidate",
+    },
     "email": {"email", "e-mail", "email address", "email id", "mail"},
     "role": {"role", "type", "category", "certificate type"},
 }
 
 ERROR = "error"
 WARNING = "warning"
+
+
+class ParticipantFileError(ValueError):
+    """The participant file cannot be used; the message is written for the user."""
 
 
 # --------------------------------------------------------------------------- loading
@@ -34,14 +42,26 @@ def _standard_column(raw):
     return re.sub(r"\s+", "_", key)  # "Event Name" -> "event_name"
 
 
+def _detect_delimiter(path, encoding):
+    """Excel in some countries saves CSV with ';' (or tabs). Look at the header line to decide."""
+    with open(path, encoding=encoding, newline="") as handle:
+        header = handle.readline()
+    counts = {delimiter: header.count(delimiter) for delimiter in (",", ";", "\t", "|")}
+    best = max(counts, key=counts.get)
+    return best if counts[best] > 0 else ","
+
+
 def _read_csv(path):
     # Excel on Windows often saves CSV as cp1252, so try UTF-8 first, then cp1252.
     for encoding in ("utf-8-sig", "cp1252"):
         try:
-            return pd.read_csv(path, dtype=str, keep_default_na=False, encoding=encoding)
+            delimiter = _detect_delimiter(path, encoding)
+            return pd.read_csv(
+                path, dtype=str, keep_default_na=False, encoding=encoding, sep=delimiter
+            )
         except UnicodeDecodeError:
             continue
-    raise ValueError("Could not read the CSV file: unknown text encoding.")
+    raise ParticipantFileError("Could not read the CSV file: unknown text encoding.")
 
 
 def load_participants(path):
@@ -54,12 +74,21 @@ def load_participants(path):
         elif suffix in (".csv", ".txt"):
             df = _read_csv(path)
         else:
-            raise ValueError(f"Unsupported participant file type '{suffix}'. Use .csv or .xlsx.")
+            raise ParticipantFileError(
+                f"Unsupported participant file type '{suffix}'. Use .csv or .xlsx.")
     except pd.errors.EmptyDataError:
-        raise ValueError("The participant file is empty.") from None
+        raise ParticipantFileError("The participant file is empty.") from None
+    except ParticipantFileError:
+        raise  # our own clear messages
+    except Exception as error:  # a damaged or password-protected file, for example
+        raise ParticipantFileError(
+            f"Could not read the participant file ({type(error).__name__}). "
+            "Is it a valid .csv or .xlsx file?"
+        ) from None
     df.columns = [_standard_column(c) for c in df.columns]
     df = df.loc[:, ~df.columns.duplicated()]  # if two columns map to one name, keep the first
-    return df.apply(lambda column: column.str.strip())
+    # Strip spaces, and store accents in one standard way so "Zoë" typed two ways is one name.
+    return df.apply(lambda column: column.str.strip().str.normalize("NFC"))
 
 
 # ------------------------------------------------------------------------ file names
@@ -67,6 +96,7 @@ def safe_filename(name):
     """Turn a person's name into something safe to use as a file name."""
     cleaned = "".join(ch for ch in name if ch not in FILENAME_BAD_CHARS and ch.isprintable())
     cleaned = re.sub(r"\s+", "_", cleaned.strip())
+    cleaned = cleaned.lstrip("=+-@")  # no file names that spreadsheets would treat as formulas
     cleaned = cleaned.strip("._")[:80].rstrip("._")
     if not cleaned:
         return "certificate"
@@ -171,8 +201,8 @@ RULES = [
     check_duplicate_names,
     check_long_names,
     check_filename_characters,
+    check_digits_in_names,
     check_emails,
-    check_digits_in_names
 ]
 
 
@@ -182,6 +212,9 @@ def validate_participants(df):
         msg = f"No Name column found. Columns present: {list(df.columns)}"
         return [Issue(ERROR, 0, "missing_column", msg)]
     issues = []
+    if len(df) > MAX_PARTICIPANTS:
+        msg = f"The file has {len(df)} rows; the limit for one job is {MAX_PARTICIPANTS}."
+        return [Issue(ERROR, 0, "too_many_rows", msg)]
     if "email" not in df.columns:
         msg = "No Email column: certificates cannot be emailed."
         issues.append(Issue(WARNING, 0, "missing_column", msg))

@@ -28,9 +28,9 @@ def format_blocking(issues):
     return "\n".join(lines)
 
 
-def format_result(result, dry_run=False):
+def format_result(result, dry_run=False, label=None):
     made, failed = len(result.generated), len(result.failed)
-    label = "Dry run" if dry_run else "Done"
+    label = label or ("Dry run" if dry_run else "Done")
     lines = [f"{label}: **{made} generated, {failed} failed**. Made with {result.engine_used}."]
     for item in result.failed[:20]:
         lines.append(f"- Failed: {item['name']}: {item['error']}")

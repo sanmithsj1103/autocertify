@@ -1,4 +1,5 @@
 """Shared test helpers."""
+
 import csv
 import json
 import subprocess
@@ -105,11 +106,6 @@ class FakeRobot:
 
 
 @pytest.fixture
-def text_pdf():
-    return make_text_pdf
-
-
-@pytest.fixture
 def robot_files(tmp_path):
     """A pretend UiRobot.exe and a pretend published package, so the engine can find them."""
     exe = tmp_path / "UiRobot.exe"
@@ -121,5 +117,55 @@ def robot_files(tmp_path):
 
 
 @pytest.fixture
+def text_pdf():
+    return make_text_pdf
+
+
+@pytest.fixture
 def make_robot():
     return FakeRobot
+
+
+class FakeSMTP:
+    """A pretend mail server that remembers what it was asked to send."""
+
+    instances = []
+    fail_for = set()  # recipient addresses the server refuses
+    bad_login = False
+
+    def __init__(self, host, port, timeout=None):
+        self.host, self.port = host, port
+        self.sent, self.closed = [], False
+        FakeSMTP.instances.append(self)
+
+    def starttls(self):
+        pass
+
+    def login(self, user, password):
+        if FakeSMTP.bad_login:
+            import smtplib
+
+            raise smtplib.SMTPAuthenticationError(535, b"bad credentials")
+
+    def send_message(self, message):
+        import smtplib
+
+        if message["To"] in FakeSMTP.fail_for:
+            raise smtplib.SMTPRecipientsRefused({message["To"]: (550, b"no such user")})
+        self.sent.append(message)
+
+    def quit(self):
+        self.closed = True
+
+
+@pytest.fixture
+def fake_smtp(monkeypatch):
+    import smtplib
+
+    FakeSMTP.instances, FakeSMTP.fail_for, FakeSMTP.bad_login = [], set(), False
+    monkeypatch.setattr(smtplib, "SMTP_SSL", FakeSMTP)
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setenv("SMTP_USER", "club@example.com")
+    monkeypatch.setenv("SMTP_PASS", "app-password")
+    monkeypatch.setenv("SMTP_DELAY", "0")
+    return FakeSMTP

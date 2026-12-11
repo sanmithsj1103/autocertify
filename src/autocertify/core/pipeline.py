@@ -71,12 +71,34 @@ def check_inputs(template_path, participants_path, image_settings=None):
         return _check(template, participants_path)
 
 
+def _read_placeholders(template):
+    try:
+        return template.placeholders()
+    except Exception as error:  # a damaged file, or one that is not really a Word/PowerPoint file
+        raise ValueError(
+            f"The template could not be read ({type(error).__name__}). "
+            "Is it a valid .docx or .pptx file?"
+        ) from None
+
+
+def filter_rows(rows, wanted):
+    """Keep the people whose name contains one of the given texts (or whose file name is exact)."""
+    queries = [w.strip().casefold() for w in wanted if w.strip()]
+    kept = [
+        row for row in rows
+        if any(q in row["name"].casefold() or q == row["file_base"].casefold() for q in queries)
+    ]
+    if not kept:
+        raise ValueError(f"No participant matches: {', '.join(wanted)}")
+    return kept
+
+
 def _check(template_path, participants_path):
     df = load_participants(participants_path)
     template = load_template(template_path)
     issues = validate_participants(df)
     if "name" in df.columns:
-        issues += check_placeholders(template.placeholders(), df.columns)
+        issues += check_placeholders(_read_placeholders(template), df.columns)
     if any(i.level == ERROR and i.row == 0 for i in issues):  # row 0 = problem with the whole file
         raise ValidationFailed(issues)
     rows = prepare_rows(df)
@@ -94,6 +116,7 @@ def run_job(
     dry_run=False,
     make_archive=True,
     image_settings=None,
+    only=None,
 ):
     """Create certificates. With dry_run=True only the first person is processed
     and a preview image is made."""
@@ -104,6 +127,8 @@ def run_job(
 
     with prepared_template(original, image_settings) as template:
         rows, issues = _check(template, participants_path)
+        if only:
+            rows = filter_rows(rows, only)
         if dry_run:
             rows = rows[:1]
         job = create_job(

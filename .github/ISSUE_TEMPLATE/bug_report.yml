@@ -1,0 +1,44 @@
+name: Bug report
+description: Something did not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting! Please do not include real participant names or emails.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `autocertify doctor`
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: AutoCertify version
+      placeholder: "autocertify --version"
+    validations:
+      required: true
+  - type: dropdown
+    id: template
+    attributes:
+      label: Template type
+      options: [".docx", ".pptx", "picture (PNG/JPG)", "not sure"]
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine
+      options: ["Python", "UiPath"]
+  - type: textarea
+    id: log
+    attributes:
+      label: Log or error message
+      description: The job folder's `log.txt` is helpful (remove any real names first).
+      render: text
